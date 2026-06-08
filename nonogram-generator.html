@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>文字轉 Nonogram 產生器</title>
+
+<style>
+
+body{
+    font-family:"Microsoft JhengHei",sans-serif;
+    margin:20px;
+}
+
+.controls{
+    margin-bottom:20px;
+}
+
+input{
+    padding:8px;
+    font-size:18px;
+}
+
+button{
+    padding:8px 15px;
+    font-size:18px;
+    cursor:pointer;
+}
+
+canvas{
+    border:1px solid #ccc;
+    margin-top:10px;
+}
+
+table{
+    border-collapse:collapse;
+}
+
+td{
+    border:1px solid #aaa;
+    width:25px;
+    height:25px;
+    text-align:center;
+    font-size:12px;
+}
+
+.black{
+    background:black;
+}
+
+.clue{
+    background:#f0f0f0;
+    font-size:10px;
+}
+
+</style>
+
+</head>
+<body>
+
+<h2>文字 → Nonogram 產生器</h2>
+
+<div class="controls">
+
+輸入文字：
+
+<input id="txt" value="學">
+
+尺寸：
+
+<select id="gridSize">
+<option>15</option>
+<option selected>20</option>
+<option>25</option>
+<option>30</option>
+<option>40</option>
+</select>
+
+<button onclick="generate()">
+產生 Nonogram
+</button>
+
+</div>
+
+<h3>答案預覽</h3>
+
+<canvas id="preview"></canvas>
+
+<h3>Nonogram 題目</h3>
+
+<div id="game"></div>
+
+<script>
+
+function generate(){
+
+    const text=document.getElementById("txt").value;
+
+    const size=parseInt(
+        document.getElementById("gridSize").value
+    );
+
+    //----------------------------------
+    // 建立隱藏 Canvas
+    //----------------------------------
+
+    const canvas=document.createElement("canvas");
+
+    canvas.width=size;
+    canvas.height=size;
+
+    const ctx=canvas.getContext("2d");
+
+    ctx.fillStyle="white";
+    ctx.fillRect(0,0,size,size);
+
+    ctx.fillStyle="black";
+
+    ctx.font=`${size*0.8}px Microsoft JhengHei`;
+
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+
+    ctx.fillText(
+        text,
+        size/2,
+        size/2
+    );
+
+    //----------------------------------
+    // 讀取像素
+    //----------------------------------
+
+    const img=
+        ctx.getImageData(0,0,size,size);
+
+    const grid=[];
+
+    for(let y=0;y<size;y++){
+
+        let row=[];
+
+        for(let x=0;x<size;x++){
+
+            const idx=(y*size+x)*4;
+
+            const r=img.data[idx];
+
+            row.push(r<200 ? 1 : 0);
+        }
+
+        grid.push(row);
+    }
+
+    //----------------------------------
+    // 顯示答案
+    //----------------------------------
+
+    showPreview(grid,size);
+
+    //----------------------------------
+    // 計算提示
+    //----------------------------------
+
+    const rowClues=[];
+
+    for(let row of grid){
+
+        rowClues.push(getClue(row));
+    }
+
+    const colClues=[];
+
+    for(let x=0;x<size;x++){
+
+        let col=[];
+
+        for(let y=0;y<size;y++){
+
+            col.push(grid[y][x]);
+        }
+
+        colClues.push(getClue(col));
+    }
+
+    //----------------------------------
+    // 顯示 Nonogram
+    //----------------------------------
+
+    renderPuzzle(
+        rowClues,
+        colClues,
+        size
+    );
+}
+
+function getClue(line){
+
+    let clues=[];
+
+    let count=0;
+
+    for(let cell of line){
+
+        if(cell){
+
+            count++;
+
+        }else{
+
+            if(count>0){
+
+                clues.push(count);
+
+                count=0;
+            }
+        }
+    }
+
+    if(count>0){
+
+        clues.push(count);
+    }
+
+    return clues.length?clues:[0];
+}
+
+function showPreview(grid,size){
+
+    const scale=10;
+
+    const canvas=
+        document.getElementById("preview");
+
+    canvas.width=size*scale;
+    canvas.height=size*scale;
+
+    const ctx=canvas.getContext("2d");
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    for(let y=0;y<size;y++){
+
+        for(let x=0;x<size;x++){
+
+            ctx.strokeRect(
+                x*scale,
+                y*scale,
+                scale,
+                scale
+            );
+
+            if(grid[y][x]){
+
+                ctx.fillRect(
+                    x*scale,
+                    y*scale,
+                    scale,
+                    scale
+                );
+            }
+        }
+    }
+}
+
+function renderPuzzle(
+    rowClues,
+    colClues,
+    size
+){
+
+    const maxCol=
+        Math.max(
+            ...colClues.map(c=>c.length)
+        );
+
+    const maxRow=
+        Math.max(
+            ...rowClues.map(c=>c.length)
+        );
+
+    let html="<table>";
+
+    //----------------------------------
+    // 上方提示
+    //----------------------------------
+
+    for(let r=0;r<maxCol;r++){
+
+        html+="<tr>";
+
+        for(let k=0;k<maxRow;k++){
+
+            html+="<td class='clue'></td>";
+        }
+
+        for(let c=0;c<size;c++){
+
+            const clue=colClues[c];
+
+            const idx=
+                r-(maxCol-clue.length);
+
+            html+="<td class='clue'>";
+
+            if(idx>=0){
+
+                html+=clue[idx];
+            }
+
+            html+="</td>";
+        }
+
+        html+="</tr>";
+    }
+
+    //----------------------------------
+    // 主體
+    //----------------------------------
+
+    for(let y=0;y<size;y++){
+
+        html+="<tr>";
+
+        const clue=rowClues[y];
+
+        for(let r=0;r<maxRow;r++){
+
+            const idx=
+                r-(maxRow-clue.length);
+
+            html+="<td class='clue'>";
+
+            if(idx>=0){
+
+                html+=clue[idx];
+            }
+
+            html+="</td>";
+        }
+
+        for(let x=0;x<size;x++){
+
+            html+="<td></td>";
+        }
+
+        html+="</tr>";
+    }
+
+    html+="</table>";
+
+    document.getElementById("game")
+        .innerHTML=html;
+}
+
+generate();
+
+</script>
+
+</body>
+</html>
